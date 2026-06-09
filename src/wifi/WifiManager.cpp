@@ -9,14 +9,14 @@
 // ============================================================
 bool WifiManager::begin()
 {
+    WiFi.mode(WIFI_STA);
+    WiFi.setHostname(WIFI_HOSTNAME);
+
     if (String(WIFI_SSID).length() == 0)
     {
         Serial.println("[WiFi] 未配置 SSID，请创建 src/config/SecretsConfig.h");
         return false;
     }
-
-    WiFi.mode(WIFI_STA);
-    WiFi.setHostname(WIFI_HOSTNAME);
 
     Serial.println("[WiFi] 开始连接...");
     connect();

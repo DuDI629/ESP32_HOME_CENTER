@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ESP32 Home Center USB</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #080b12;
+            --glass: rgba(18, 24, 36, .72);
+            --glass-2: rgba(255, 255, 255, .055);
+            --line: rgba(255, 255, 255, .11);
+            --line-strong: rgba(255, 255, 255, .20);
+            --text: #f4f7fb;
+            --muted: #95a1b5;
+            --cyan: #61f6ff;
+            --blue: #77a7ff;
+            --violet: #b784ff;
+            --green: #89ffb6;
+            --amber: #ffd166;
+            --red: #ff6b8a;
+            --shadow: 0 28px 80px rgba(0, 0, 0, .42);
+        }
+        * { box-sizing: border-box; }
+        body {
+            min-height: 100vh;
+            margin: 0;
+            color: var(--text);
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background:
+                radial-gradient(circle at 16% 18%, rgba(119, 167, 255, .24), transparent 28%),
+                radial-gradient(circle at 84% 12%, rgba(183, 132, 255, .22), transparent 26%),
+                radial-gradient(circle at 70% 90%, rgba(97, 246, 255, .18), transparent 30%),
+                linear-gradient(145deg, #080b12 0%, #0b111c 46%, #090a12 100%);
+            overflow-x: hidden;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            /* 六角网格 */
+            background-image:
+                linear-gradient(60deg, rgba(97,246,255,.04) 1px, transparent 1px),
+                linear-gradient(-60deg, rgba(97,246,255,.04) 1px, transparent 1px),
+                linear-gradient(0deg, rgba(97,246,255,.025) 1px, transparent 1px);
+            background-size: 60px 104px, 60px 104px, 60px 60px;
+            background-position: 0 0, 0 0, 0 0;
+            mask-image: radial-gradient(ellipse at 50% 30%, black 40%, transparent 75%);
+        }
+        /* 浮动光点粒子 */
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            background-image:
+                radial-gradient(2px 2px at 15% 25%, rgba(97,246,255,.8), transparent),
+                radial-gradient(1px 1px at 72% 18%, rgba(183,132,255,.7), transparent),
+                radial-gradient(2px 2px at 35% 65%, rgba(137,255,182,.6), transparent),
+                radial-gradient(1px 1px at 85% 75%, rgba(97,246,255,.7), transparent),
+                radial-gradient(1.5px 1.5px at 55% 35%, rgba(119,167,255,.6), transparent),
+                radial-gradient(2px 2px at 10% 80%, rgba(183,132,255,.5), transparent),
+                radial-gradient(1px 1px at 92% 45%, rgba(137,255,182,.7), transparent),
+                radial-gradient(1.5px 1.5px at 48% 88%, rgba(97,246,255,.5), transparent);
+            animation: particleDrift 20s ease-in-out infinite;
+            filter: blur(0px);
+        }
+        @keyframes particleDrift {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(8px, -12px); }
+            50% { transform: translate(-5px, -6px); }
+            75% { transform: translate(-10px, 8px); }
+        }
+        main {
+            width: min(1240px, calc(100vw - 32px));
+            margin: 24px auto;
+            display: grid;
+            gap: 18px;
+            position: relative;
+            z-index: 1;
+        }
+        /* 旋转光晕 */
+        main::before {
+            content: "";
+            position: fixed;
+            width: 50vw;
+            height: 50vw;
+            right: -20vw;
+            top: -20vw;
+            pointer-events: none;
+            border-radius: 5px;
+            background: conic-gradient(from 120deg, rgba(97,246,255,.18), rgba(183,132,255,.08), transparent, rgba(137,255,182,.10), rgba(97,246,255,.18));
+            filter: blur(22px);
+            opacity: .5;
+            animation: haloSpin 20s linear infinite;
+            z-index: -1;
+        }
+        @keyframes haloSpin {
+            to { transform: rotate(360deg); }
+        }
+        header {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 18px;
+            align-items: center;
+        }
+        .brand {
+            display: grid;
+            gap: 8px;
+        }
+        /* 连接态 —— 面板边框呼吸发光 + 流动渐变 */
+        main.connected .panel {
+            border-color: rgba(97,246,255,.3);
+            box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.12), 0 0 20px rgba(97,246,255,.08);
+            animation: panelBorderFlow 4s ease-in-out infinite;
+        }
+        main.connected .panel::before {
+            border-color: rgba(97,246,255,.5);
+            opacity: .55;
+        }
+        @keyframes panelBorderFlow {
+            0%   {
+                border-color: rgba(97,246,255,.3);
+                box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.12), 0 0 20px rgba(97,246,255,.08);
+            }
+            33%  {
+                border-color: rgba(119,167,255,.35);
+                box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.12), 0 0 30px rgba(119,167,255,.14);
+            }
+            66%  {
+                border-color: rgba(183,132,255,.3);
+                box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.12), 0 0 25px rgba(183,132,255,.12);
+            }
+            100% {
+                border-color: rgba(97,246,255,.3);
+                box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.12), 0 0 20px rgba(97,246,255,.08);
+            }
+        }
+        /* 标题指示器脉冲 */
+        h2::before {
+            content: "";
+            width: 9px;
+            height: 9px;
+            border-radius: 4px;
+            background: linear-gradient(135deg, var(--cyan), var(--violet));
+            box-shadow: 0 0 18px rgba(97,246,255,.34);
+            animation: indicatorPulse 2s ease-in-out infinite;
+        }
+        @keyframes indicatorPulse {
+            0%, 100% { box-shadow: 0 0 12px rgba(97,246,255,.34); }
+            50%      { box-shadow: 0 0 24px rgba(97,246,255,.65), 0 0 40px rgba(97,246,255,.2); }
+        }
+        /* 顶部标签扫描线动画 */
+        .eyebrow {
+            color: var(--cyan);
+            font: 700 12px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+            letter-spacing: .14em;
+            text-transform: uppercase;
+            position: relative;
+            display: inline-block;
+        }
+        .eyebrow::after {
+            content: "";
+            position: absolute;
+            right: -12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 6px;
+            height: 12px;
+            background: var(--cyan);
+            animation: cursorBlink 1s step-end infinite;
+            box-shadow: 0 0 6px var(--cyan);
+        }
+        @keyframes cursorBlink {
+            0%, 100% { opacity: 1; }
+            50%      { opacity: 0; }
+        }
+        h1, h2, p { margin: 0; }
+        h1 {
+            font-size: clamp(34px, 5vw, 72px);
+            line-height: .92;
+            letter-spacing: 0;
+            position: relative;
+            animation: glitchSkew 5s ease-in-out infinite;
+        }
+        /* 故障抖动 */
+        @keyframes glitchSkew {
+            0%, 90%, 100% { transform: skew(0deg); }
+            91% { transform: skew(-.8deg); }
+            92% { transform: skew(.6deg); }
+            93% { transform: skew(0deg); }
+        }
+        /* 故障色散叠层 */
+        h1::after {
+            content: attr(data-text);
+            position: absolute;
+            left: 0; top: 0;
+            width: 100%; height: 100%;
+            color: var(--cyan);
+            opacity: 0;
+            clip-path: inset(50% 0 0 0);
+            animation: glitchSlice 5s ease-in-out infinite;
+            pointer-events: none;
+        }
+        @keyframes glitchSlice {
+            0%, 91.5%, 100% { opacity: 0; transform: translate(0); }
+            91%  { opacity: .6; transform: translate(3px, -2px); }
+            92%  { opacity: .4; transform: translate(-2px, 1px); }
+        }
+        h2 {
+            font-size: 15px;
+            letter-spacing: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .subtitle {
+            color: var(--muted);
+            font-size: 15px;
+        }
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+        }
+        .lang-switch, .status {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid var(--line);
+            background: rgba(255,255,255,.055);
+            backdrop-filter: blur(18px);
+            border-radius: 4px;
+        }
+        .lang-switch button {
+            min-height: 30px;
+            min-width: 48px;
+            border: 0;
+            padding: 0 10px;
+            font: 700 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        }
+        .lang-switch button.active {
+            background: rgba(97, 246, 255, .16);
+            color: var(--cyan);
+        }
+        .status {
+            gap: 9px;
+            min-height: 30px;
+            padding: 0 12px;
+            color: var(--muted);
+            font: 700 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        }
+        .switch-icon {
+            width: 38px;
+            height: 20px;
+            overflow: visible;
+        }
+        .switch-track {
+            fill: rgba(255, 107, 138, .14);
+            stroke: rgba(255, 107, 138, .50);
+            transition: fill .25s ease, stroke .25s ease;
+        }
+        .switch-knob {
+            fill: var(--red);
+            filter: drop-shadow(0 0 6px rgba(255, 107, 138, .75));
+            transform-origin: center;
+            transition: transform .25s cubic-bezier(.2,.8,.2,1), fill .25s ease, filter .25s ease;
+        }
+        .switch-glyph {
+            fill: none;
+            stroke: rgba(255,255,255,.74);
+            stroke-width: 1.7;
+            stroke-linecap: round;
+            opacity: .72;
+            transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .25s ease, stroke .25s ease;
+        }
+        .switch-on-mark {
+            opacity: 0;
+            transform: translateX(-7px) scale(.75);
+        }
+        .switch-off-mark {
+            opacity: .82;
+        }
+        .connected .switch-track {
+            fill: rgba(137, 255, 182, .16);
+            stroke: rgba(137, 255, 182, .56);
+        }
+        .connected .switch-knob {
+            fill: var(--green);
+            filter: drop-shadow(0 0 8px rgba(137, 255, 182, .78));
+            transform: translateX(18px);
+        }
+        .connected .switch-on-mark {
+            opacity: 1;
+            stroke: #0c2416;
+            transform: translateX(18px) scale(1);
+            animation: powerGlyph .36s ease;
+        }
+        .connected .switch-off-mark {
+            opacity: 0;
+            transform: translateX(7px) scale(.75);
+        }
+        @keyframes powerGlyph {
+            0% { stroke-dasharray: 0 20; }
+            100% { stroke-dasharray: 20 20; }
+        }
+        .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 4px;
+            background: var(--red);
+            box-shadow: 0 0 18px var(--red);
+            transition: transform .24s ease, background .24s ease, box-shadow .24s ease;
+        }
+        .connected .dot {
+            background: var(--green);
+            box-shadow: 0 0 18px var(--green);
+            animation: statusPulse 1.6s ease-in-out infinite;
+        }
+        .connected { color: var(--green); }
+        @keyframes statusPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.35); }
+        }
+        .shell {
+            display: grid;
+            grid-template-columns: 410px 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+        .stack { display: grid; gap: 18px; }
+        .panel {
+            position: relative;
+            padding: 18px;
+            border: 1px solid var(--line);
+            border-radius: 5px;
+            background:
+                radial-gradient(circle 3px at 14px 14px, rgba(97,246,255,.35), transparent),
+                radial-gradient(circle 3px at calc(100% - 14px) 14px, rgba(97,246,255,.35), transparent),
+                radial-gradient(circle 3px at 14px calc(100% - 14px), rgba(97,246,255,.35), transparent),
+                radial-gradient(circle 3px at calc(100% - 14px) calc(100% - 14px), rgba(97,246,255,.35), transparent),
+                linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.035));
+            box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.12);
+            backdrop-filter: blur(22px);
+            overflow: hidden;
+            transition: border-color .4s ease, box-shadow .4s ease;
+        }
+        /* HUD 角标框架 */
+        .panel::before {
+            content: "";
+            position: absolute;
+            inset: 5px;
+            border: 1px solid rgba(97,246,255,.25);
+            border-radius: 3px;
+            clip-path: polygon(
+                0 0, 14px 0, 14px 1px, 1px 1px, 1px 14px, 0 14px,
+                100% 0, calc(100% - 14px) 0, calc(100% - 14px) 1px, calc(100% - 1px) 1px, calc(100% - 1px) 14px, 100% 14px,
+                100% 100%, calc(100% - 14px) 100%, calc(100% - 14px) calc(100% - 1px), calc(100% - 1px) calc(100% - 1px), calc(100% - 1px) calc(100% - 14px), 100% calc(100% - 14px),
+                0 100%, 14px 100%, 14px calc(100% - 1px), 1px calc(100% - 1px), 1px calc(100% - 14px), 0 calc(100% - 14px)
+            );
+            opacity: .35;
+            z-index: 2;
+            pointer-events: none;
+            transition: opacity .4s ease, border-color .4s ease;
+        }
+        /* 面板微光扫描线 */
+        .panel::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background:
+                repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(97,246,255,.015) 2px, rgba(97,246,255,.015) 4px),
+                linear-gradient(120deg, transparent 0 42%, rgba(255,255,255,.06), transparent 58% 100%);
+            opacity: .55;
+            z-index: 0;
+        }
+        .panel > * { position: relative; z-index: 1; }
+        .hero-panel {
+            min-height: 250px;
+            display: grid;
+            gap: 18px;
+        }
+        .hero-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        /* ============================================================
+           3D PCB 容器 — Three.js canvas
+           ============================================================ */
+        .pcb {
+            width: 230px;
+            height: 200px;
+            cursor: grab;
+            position: relative;
+            overflow: hidden;
+            border-radius: 4px;
+        }
+        .pcb:active { cursor: grabbing; }
+        .pcb canvas { display: block; }
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .chips {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .chip {
+            min-height: 30px;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            padding: 0 10px;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            color: var(--muted);
+            background: rgba(255,255,255,.045);
+            font: 700 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        }
+        .panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,.06);
+            position: relative;
+        }
+        .tag {
+            color: var(--muted);
+            font: 700 10px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+            padding: 4px 8px;
+            border-radius: 3px;
+            background: rgba(255,255,255,.04);
+            border: 1px solid rgba(255,255,255,.08);
+            letter-spacing: .05em;
+        }
+        button, input {
+            min-height: 30px;
+            border-radius: 4px;
+            font: 700 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        }
+        button {
+            min-width: auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            padding: 0 10px;
+            border: 1px solid var(--line);
+            background: rgba(255,255,255,.07);
+            color: var(--text);
+            transition: transform .16s ease, background .16s ease, border-color .16s ease;
+            white-space: nowrap;
+        }
+        .icon-btn::before {
+            content: "";
+            width: 13px;
+            height: 13px;
+            flex: 0 0 auto;
+            background: currentColor;
+            opacity: .9;
+            -webkit-mask: var(--icon) center / contain no-repeat;
+            mask: var(--icon) center / contain no-repeat;
+        }
+        .icon-connect { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.55a11 11 0 0 1 14.08 0'/%3E%3Cpath d='M8.53 16.11a6 6 0 0 1 6.95 0'/%3E%3Cpath d='M12 20h.01'/%3E%3C/svg%3E"); }
+        .icon-disconnect { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 2 20 20'/%3E%3Cpath d='M8.5 8.5A11 11 0 0 1 19.08 12.55'/%3E%3Cpath d='M5 12.55a11 11 0 0 1 2.2-1.55'/%3E%3Cpath d='M8.53 16.11a6 6 0 0 1 6.95 0'/%3E%3Cpath d='M12 20h.01'/%3E%3C/svg%3E"); }
+        .icon-release { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.64-6.36'/%3E%3Cpath d='M21 3v6h-6'/%3E%3C/svg%3E"); }
+        .icon-refresh { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 0 1 15.5-6.2'/%3E%3Cpath d='M18 2v4h-4'/%3E%3Cpath d='M21 12a9 9 0 0 1-15.5 6.2'/%3E%3Cpath d='M6 22v-4h4'/%3E%3C/svg%3E"); }
+        .icon-power { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v10'/%3E%3Cpath d='M18.4 6.6a9 9 0 1 1-12.8 0'/%3E%3C/svg%3E"); }
+        .icon-list { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13'/%3E%3Cpath d='M8 12h13'/%3E%3Cpath d='M8 18h13'/%3E%3Cpath d='M3 6h.01'/%3E%3Cpath d='M3 12h.01'/%3E%3Cpath d='M3 18h.01'/%3E%3C/svg%3E"); }
+        .icon-send { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m22 2-7 20-4-9-9-4Z'/%3E%3Cpath d='M22 2 11 13'/%3E%3C/svg%3E"); }
+        .icon-learn { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E"); }
+        .icon-trash { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4h8v2'/%3E%3Cpath d='M19 6l-1 14H6L5 6'/%3E%3C/svg%3E"); }
+        .icon-color { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22a7 7 0 0 0 7-7c0-5-7-13-7-13S5 10 5 15a7 7 0 0 0 7 7Z'/%3E%3C/svg%3E"); }
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            border-color: var(--line-strong);
+            background: rgba(255,255,255,.14);
+            box-shadow: 0 4px 20px rgba(0,0,0,.3);
+        }
+        button:active:not(:disabled) {
+            transform: translateY(0) scale(.97);
+            transition: transform .08s ease;
+        }
+        button.primary:hover:not(:disabled) {
+            border-color: rgba(97, 246, 255, .6);
+            background: linear-gradient(135deg, rgba(97,246,255,.35), rgba(119,167,255,.28));
+            box-shadow: 0 4px 24px rgba(97, 246, 255, .18);
+        }
+        button.danger:hover:not(:disabled) {
+            border-color: rgba(255, 107, 138, .55);
+            background: rgba(255, 107, 138, .18);
+            box-shadow: 0 4px 24px rgba(255, 107, 138, .15);
+        }
+        button.is-triggered::before {
+            animation: iconKick .38s ease;
+        }
+        @keyframes iconKick {
+            0% { transform: scale(1) rotate(0); }
+            45% { transform: scale(1.22) rotate(-8deg); }
+            100% { transform: scale(1) rotate(0); }
+        }
+        button:disabled {
+            cursor: not-allowed;
+            opacity: .42;
+            transform: none !important;
+        }
+        button.primary {
+            border-color: rgba(97, 246, 255, .42);
+            background: linear-gradient(135deg, rgba(97,246,255,.26), rgba(119,167,255,.18));
+            color: #effcff;
+        }
+        button.danger {
+            border-color: rgba(255, 107, 138, .38);
+            color: #ffd9e1;
+            background: rgba(255, 107, 138, .10);
+        }
+        input {
+            width: 100%;
+            min-width: 0;
+            padding: 0 8px;
+            border: 1px solid var(--line);
+            background: rgba(0,0,0,.24);
+            color: var(--text);
+            outline: none;
+        }
+        input:focus {
+            border-color: rgba(97,246,255,.62);
+            box-shadow: 0 0 0 4px rgba(97,246,255,.10);
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .metric {
+            position: relative;
+            min-height: 86px;
+            padding: 14px;
+            border: 1px solid var(--line);
+            border-radius: 5px;
+            background: rgba(255,255,255,.045);
+        }
+        .metric::after {
+            content: "";
+            position: absolute;
+            left: 14px;
+            right: 14px;
+            bottom: 10px;
+            height: 3px;
+            border-radius: 3px;
+            background: linear-gradient(90deg, transparent 0%, var(--cyan) 50%, transparent 100%);
+            background-size: 250% 100%;
+            opacity: .6;
+            animation: metricFlow 2.5s ease-in-out infinite;
+        }
+        .metric:nth-child(2)::after { background-image: linear-gradient(90deg, transparent 0%, var(--blue) 50%, transparent 100%); }
+        .metric:nth-child(3)::after { background-image: linear-gradient(90deg, transparent 0%, var(--amber) 50%, transparent 100%); }
+        .metric:nth-child(4)::after { background-image: linear-gradient(90deg, transparent 0%, var(--violet) 50%, transparent 100%); }
+        @keyframes metricFlow {
+            0%   { background-position: 100% 0; }
+            100% { background-position: -150% 0; }
+        }
+        .metric span {
+            display: block;
+            margin-bottom: 10px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+        .metric strong {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 18px;
+        }
+        .commands, .row, .color-row {
+            display: grid;
+            gap: 8px;
+        }
+        .commands {
+            grid-template-columns: repeat(3, 1fr);
+        }
+        .row {
+            grid-template-columns: 1fr auto;
+        }
+        .ir-row {
+            grid-template-columns: 1fr auto auto auto;
+        }
+        .color-row {
+            grid-template-columns: 36px 1fr auto auto;
+            align-items: center;
+        }
+        input[type="color"] {
+            width: 36px;
+            height: 30px;
+            padding: 2px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid var(--line);
+            background: transparent;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border: none;
+            border-radius: 2px;
+        }
+        .color-preview {
+            min-height: 30px;
+            border-radius: 4px;
+            border: 1px solid var(--line);
+            background: #00ff88;
+            box-shadow: 0 0 36px rgba(0,255,136,.30);
+            transition: background .25s ease, box-shadow .25s ease;
+        }
+        .swatches {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+            margin-top: 12px;
+        }
+        .swatch {
+            min-height: 30px;
+            border-radius: 4px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+            transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+            outline: none;
+        }
+        .swatch:hover {
+            transform: translateY(-2px) scale(1.05);
+            border-color: rgba(255,255,255,.5);
+            box-shadow: 0 4px 16px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.22);
+        }
+        .swatch:active {
+            transform: scale(.95);
+        }
+        .swatch.active {
+            border-color: #fff;
+            box-shadow: 0 0 0 3px rgba(255,255,255,.25), 0 4px 16px rgba(0,0,0,.4);
+        }
+        .log-panel {
+            min-height: calc(100vh - 132px);
+            display: grid;
+            grid-template-rows: auto 1fr;
+        }
+        pre {
+            min-height: 520px;
+            max-height: calc(100vh - 230px);
+            margin: 0;
+            overflow: auto;
+            padding: 16px;
+            border: 1px solid var(--line);
+            border-radius: 5px;
+            background:
+                repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.18) 2px, rgba(0,0,0,.18) 4px),
+                rgba(0,0,0,.4);
+            color: #a0f0e8;
+            font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+            text-shadow: 0 0 4px rgba(97,246,255,.25);
+            position: relative;
+        }
+        /* 终端闪烁光标 */
+        pre::after {
+            content: "▊";
+            color: var(--cyan);
+            animation: cursorBlink 1s step-end infinite;
+            text-shadow: 0 0 8px var(--cyan);
+        }
+        pre:empty::after {
+            content: "▊ 点击「连接 USB」开始...\A\A  连接后这里将显示 ESP32 的串口输出 ▊";
+            color: #475569;
+            font-size: 14px;
+            white-space: pre-wrap;
+            text-shadow: none;
+            animation: cursorBlink 1s step-end infinite;
+        }
+        pre br + br { display: none; }
+        .log-panel {
+            background:
+                linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.035)),
+                radial-gradient(circle at 70% 0%, rgba(97,246,255,.10), transparent 36%);
+        }
+        .log-panel::before {
+            opacity: .5;
+            border-color: rgba(97,246,255,.35) !important;
+        }
+        /* 终端扫描线 —— 在 pre 内从上往下扫 */
+        .log-panel {
+            position: relative;
+        }
+        .log-panel pre {
+            position: relative;
+        }
+        .log-panel pre::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 1px;
+            top: 0;
+            background: linear-gradient(90deg, transparent, rgba(97,246,255,.6), transparent);
+            animation: scanSweep 5s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 5;
+            border-radius: 1px;
+        }
+        @keyframes scanSweep {
+            0%   { top: 0; opacity: 0; }
+            15%  { opacity: .9; }
+            85%  { opacity: .9; }
+            100% { top: 100%; opacity: 0; }
+        }
+        @media (max-width: 930px) {
+            main { width: min(100vw - 20px, 760px); }
+            header, .shell { grid-template-columns: 1fr; }
+            .commands, .ir-row, .color-row { grid-template-columns: 1fr 1fr; }
+            .ir-row input, .color-row .color-preview { grid-column: 1 / -1; }
+            .color-row { grid-template-columns: 1fr auto auto; }
+            .color-row input[type="color"] { grid-column: auto; }
+            pre { min-height: 300px; max-height: 48vh; }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <div class="brand">
+                <div class="eyebrow">USB LOCAL CONTROL / 2026 INTERFACE</div>
+                <h1 data-text="ESP32 Home Center">ESP32 Home Center</h1>
+                <p class="subtitle" data-i18n="subtitle">本地 USB 串口链路 / 不依赖同一网络</p>
+            </div>
+            <div class="header-actions">
+                <div class="lang-switch" aria-label="Language">
+                    <button id="zhBtn" class="active" type="button">中文</button>
+                    <button id="enBtn" type="button">EN</button>
+                </div>
+                <div id="connectionStatus" class="status">
+                    <svg class="switch-icon" viewBox="0 0 38 20" aria-hidden="true">
+                        <rect class="switch-track" x="1" y="1" width="36" height="18" rx="4"></rect>
+                        <circle class="switch-knob" cx="10" cy="10" r="5"></circle>
+                        <path class="switch-glyph switch-off-mark" d="M8 8l4 4m0-4-4 4"></path>
+                        <path class="switch-glyph switch-on-mark" d="M10 6v4m-3 1.2a4 4 0 1 0 6 0"></path>
+                    </svg>
+                    <span data-i18n="disconnected">未连接</span>
+                </div>
+            </div>
+        </header>
+
+        <section class="shell">
+            <div class="stack">
+                <section class="panel hero-panel">
+                    <div class="hero-top">
+                        <div>
+                            <h2 data-i18n="linkControl">链路控制</h2>
+                            <p class="subtitle">COM4 / 115200 baud</p>
+                        </div>
+                        <div class="pcb" id="pcbContainer"></div>
+                    </div>
+                    <div class="controls">
+                        <button id="connectBtn" class="primary icon-btn icon-connect" data-i18n="connectUsb">连接 USB</button>
+                        <button id="disconnectBtn" class="icon-btn icon-disconnect" data-i18n="disconnect" disabled>断开</button>
+                        <button id="releaseBtn" class="icon-btn icon-release" data-i18n="releasePort">释放串口</button>
+                    </div>
+                    <div class="chips">
+                        <span class="chip">localhost</span>
+                        <span class="chip">web serial</span>
+                        <span class="chip">no router</span>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2 data-i18n="telemetry">设备状态</h2>
+                        <button class="icon-btn icon-refresh" data-command="status" data-i18n="refresh" disabled>刷新</button>
+                    </div>
+                    <div class="metrics">
+                        <div class="metric"><span>WiFi</span><strong id="wifiState">--</strong></div>
+                        <div class="metric"><span>IP</span><strong id="ipValue">--</strong></div>
+                        <div class="metric"><span>RSSI</span><strong id="rssiValue">--</strong></div>
+                        <div class="metric"><span data-i18n="irCore">红外核心</span><strong id="irState">--</strong></div>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2 data-i18n="quickActions">快捷命令</h2>
+                        <button data-command="help" disabled>Help</button>
+                    </div>
+                    <div class="commands">
+                        <button class="icon-btn icon-list" data-command="ir list" data-i18n="listIr" disabled>红外列表</button>
+                        <button class="icon-btn icon-power" data-command="ir send AC_POWER" data-i18n="acPower" disabled>空调电源</button>
+                        <button class="icon-btn icon-release" data-command="ir cancel" data-i18n="abortLearn" disabled>取消学习</button>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2 data-i18n="irCommand">红外命令</h2>
+                        <span class="tag">RAW MODE</span>
+                    </div>
+                    <div class="row ir-row">
+                        <input id="irName" value="AC_POWER" data-i18n-placeholder="commandName" placeholder="命令名称">
+                        <button id="sendIrBtn" class="icon-btn icon-send" data-i18n="send" disabled>发送</button>
+                        <button id="learnIrBtn" class="icon-btn icon-learn" data-i18n="learn" disabled>学习</button>
+                        <button id="deleteIrBtn" class="danger icon-btn icon-trash" data-i18n="delete" disabled>删除</button>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2 data-i18n="rgbOverride">RGB 颜色覆盖</h2>
+                        <span class="tag">GPIO 48</span>
+                    </div>
+                    <div class="color-row">
+                        <input id="rgbColor" type="color" value="#00ff88">
+                        <div id="colorPreview" class="color-preview"></div>
+                        <button id="applyRgbBtn" class="icon-btn icon-color" data-i18n="apply" disabled>应用</button>
+                        <button id="clearRgbBtn" data-i18n="clear" disabled>清除</button>
+                    </div>
+                    <div class="swatches">
+                        <button class="swatch" data-color="#61f6ff" style="background:#61f6ff" aria-label="cyan"></button>
+                        <button class="swatch" data-color="#77a7ff" style="background:#77a7ff" aria-label="blue"></button>
+                        <button class="swatch" data-color="#b784ff" style="background:#b784ff" aria-label="violet"></button>
+                        <button class="swatch" data-color="#89ffb6" style="background:#89ffb6" aria-label="green"></button>
+                        <button class="swatch" data-color="#ffd166" style="background:#ffd166" aria-label="amber"></button>
+                        <button class="swatch" data-color="#ff6b8a" style="background:#ff6b8a" aria-label="red"></button>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2 data-i18n="manualPacket">手动命令</h2>
+                    </div>
+                    <div class="row">
+                        <input id="customCommand" data-i18n-placeholder="manualPlaceholder" placeholder="status / ir list / ir send AC_POWER">
+                        <button id="customSendBtn" data-i18n="transmit" disabled>发送</button>
+                    </div>
+                </section>
+            </div>
+
+            <section class="panel log-panel">
+                <div class="panel-head">
+                    <h2 data-i18n="liveTerminal">实时终端</h2>
+                    <div class="controls">
+                        <button id="copyLogBtn" data-i18n="copy">复制</button>
+                        <button id="clearLogBtn" data-i18n="clear">清空</button>
+                    </div>
+                </div>
+                <pre id="log"></pre>
+            </section>
+        </section>
+    </main>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const pcbEl = document.getElementById('pcbContainer');
+    const W = 230, H = 200;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(W, H);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    pcbEl.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, W / H, 0.3, 50);
+
+    // 等距视角：相机对准 PCB 中心，距离刚好填满窗口
+    const target = new THREE.Vector3(0, 0.05, 0);
+    const dist = 5.5;
+    camera.position.set(dist * 0.55, dist * 0.5, dist * 0.7);
+    camera.lookAt(target);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(target);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.1;
+    controls.minDistance = 4;
+    controls.maxDistance = 10;
+    controls.maxPolarAngle = Math.PI * 0.55;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.5;
+    controls.update();
+
+    // 立即渲染
+    renderer.render(scene, camera);
+
+    scene.add(new THREE.AmbientLight(0x334466, 2.5));
+    const dir = new THREE.DirectionalLight(0xffffff, 3);
+    dir.position.set(5, 10, 5); dir.castShadow = true; scene.add(dir);
+    scene.add(new THREE.DirectionalLight(0x8899cc, 1.5)).position.set(-3, 2, -2);
+
+    const matBoard  = new THREE.MeshStandardMaterial({ color: 0x0f3822, roughness: 0.7, metalness: 0.05 });
+    const matCopper = new THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.3, metalness: 0.9 });
+    const matPad    = new THREE.MeshStandardMaterial({ color: 0xe8c860, roughness: 0.2, metalness: 0.95 });
+    const matChip   = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4, metalness: 0.1 });
+    const matPin    = new THREE.MeshStandardMaterial({ color: 0x999999, roughness: 0.3, metalness: 0.8 });
+    const matLedOff = new THREE.MeshStandardMaterial({ color: 0x330808, roughness: 0.3, emissive: 0x110000, emissiveIntensity: 0.3 });
+    const matLedOn  = new THREE.MeshStandardMaterial({ color: 0x00ff88, roughness: 0.1, emissive: 0x00ff66, emissiveIntensity: 2.5 });
+
+    const board = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 2.4), matBoard);
+    board.castShadow = board.receiveShadow = true; scene.add(board);
+
+    function trace(pts, w) {
+        const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], 0.09, p[1])));
+        scene.add(new THREE.Mesh(new THREE.TubeGeometry(c, 32, (w||0.07)/2, 8, false), matCopper));
+    }
+    trace([[-1.0,-0.9],[-0.3,-0.9],[-0.3,-0.5],[0.2,-0.5]]);
+    trace([[-1.2,-0.3],[-0.8,-0.3],[-0.5,-0.1],[-0.2,0.1]]);
+    trace([[-0.8,0.5],[-0.2,0.5],[0.1,0.3],[0.5,0.3]], 0.06);
+    trace([[0.3,0.3],[0.3,-0.2],[0.8,-0.2],[1.1,-0.4]]);
+    trace([[0.8,-0.8],[0.8,-0.4],[1.1,-0.1],[1.3,0.2]], 0.06);
+    trace([[-0.5,0.9],[0,0.9],[0.2,0.7],[0.6,0.7]]);
+
+    function pad(x, z) {
+        const r = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.14, 32), matPad);
+        r.rotation.x = -Math.PI/2; r.position.set(x, 0.09, z); scene.add(r);
+    }
+    [[-1.0,-0.9],[-0.3,-0.5],[0.2,-0.5],[-1.2,-0.3],[-0.2,0.1],[-0.8,0.5],[0.5,0.3],
+     [0.3,-0.2],[1.1,-0.4],[0.8,-0.8],[1.3,0.2],[-0.5,0.9],[0.6,0.7],[1.2,-0.9],[1.4,0.8],[-1.3,0.8]]
+     .forEach(([x,z]) => pad(x, z));
+
+    const chip = new THREE.Group(); chip.position.set(0.25, 0.2, 0.05);
+    chip.add(new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.85), matChip));
+    const can = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.7),
+        new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.25, metalness: 0.85 }));
+    can.position.y = 0.09; chip.add(can);
+    for (let i = 0; i < 8; i++) {
+        const px = -0.42 + i*0.12;
+        [[px, 0.05, 0.5],[px, 0.05, -0.5]].forEach(([x,y,z]) =>
+            chip.add(new THREE.Mesh(new THREE.BoxGeometry(0.04,0.015,0.18), matPin)).position.set(x,y,z));
+    }
+    scene.add(chip);
+
+    const ledGeo = new THREE.SphereGeometry(0.09, 16, 16);
+    const led = new THREE.Mesh(ledGeo, matLedOff);
+    led.position.set(1.0, 0.2, -0.85); scene.add(led);
+
+    const ledGlow = new THREE.PointLight(0x00ff66, 0, 1.2);
+    ledGlow.position.copy(led.position); scene.add(ledGlow);
+
+    const pGeo = new THREE.BufferGeometry();
+    const pArr = new Float32Array(30*3);
+    for (let i=0;i<90;i+=3) { pArr[i]=(Math.random()-0.5)*4; pArr[i+1]=Math.random()*1.5+0.1; pArr[i+2]=(Math.random()-0.5)*3; }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+    const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ size:0.03, color:0x61f6ff,
+        transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false }));
+    scene.add(particles);
+
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        particles.rotation.y += 0.0008;
+        renderer.render(scene, camera);
+    }
+    animate();
+
+    window._setPcbConnected = function(on) {
+        led.material = on ? matLedOn : matLedOff;
+        ledGlow.intensity = on ? 2.5 : 0;
+    };
+    </script>
+    <script>
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const releaseBtn = document.getElementById('releaseBtn');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const logEl = document.getElementById('log');
+        const irName = document.getElementById('irName');
+        const customCommand = document.getElementById('customCommand');
+        const wifiState = document.getElementById('wifiState');
+        const ipValue = document.getElementById('ipValue');
+        const rssiValue = document.getElementById('rssiValue');
+        const irState = document.getElementById('irState');
+        const rgbColor = document.getElementById('rgbColor');
+        const colorPreview = document.getElementById('colorPreview');
+        const zhBtn = document.getElementById('zhBtn');
+        const enBtn = document.getElementById('enBtn');
+
+        let port;
+        let reader;
+        let writer;
+        let keepReading = false;
+        let receiveBuffer = '';
+        let lang = 'zh';
+
+        const i18n = {
+            zh: {
+                subtitle: '本地 USB 串口链路 / 不依赖同一网络',
+                disconnected: '未连接',
+                connected: '已连接',
+                linkControl: '链路控制',
+                connectUsb: '连接 USB',
+                disconnect: '断开',
+                releasePort: '释放串口',
+                telemetry: '设备状态',
+                refresh: '刷新',
+                irCore: '红外核心',
+                quickActions: '快捷命令',
+                listIr: '红外列表',
+                acPower: '空调电源',
+                abortLearn: '取消学习',
+                irCommand: '红外命令',
+                commandName: '命令名称',
+                send: '发送',
+                learn: '学习',
+                delete: '删除',
+                rgbOverride: 'RGB 颜色覆盖',
+                apply: '应用',
+                clear: '清除',
+                manualPacket: '手动命令',
+                manualPlaceholder: 'status / ir list / ir send AC_POWER',
+                transmit: '发送',
+                liveTerminal: '实时终端',
+                copy: '复制',
+                usbEstablished: 'USB 串口已连接',
+                usbClosed: 'USB 串口已断开',
+                serialUnsupported: '当前浏览器不支持 Web Serial，请使用 Chrome 或 Edge 打开 localhost 页面。',
+                connectFailed: '连接失败: ',
+                portBusyHint: '如果仍然失败，说明 COM4 被 VS Code 串口监控、另一个浏览器窗口或其他串口工具占用。',
+                portReleased: '已释放当前页面持有的串口',
+                readError: '读取失败: ',
+                irNameRequired: '请先输入红外命令名称',
+                online: '已连接',
+                offline: '未连接',
+                busy: '忙碌',
+                ready: '就绪'
+            },
+            en: {
+                subtitle: 'LOCAL USB SERIAL LINK / ZERO NETWORK DEPENDENCY',
+                disconnected: 'DISCONNECTED',
+                connected: 'CONNECTED',
+                linkControl: 'Link Control',
+                connectUsb: 'Connect USB',
+                disconnect: 'Disconnect',
+                releasePort: 'Release Port',
+                telemetry: 'Telemetry',
+                refresh: 'Refresh',
+                irCore: 'IR Core',
+                quickActions: 'Quick Actions',
+                listIr: 'List IR',
+                acPower: 'AC Power',
+                abortLearn: 'Abort Learn',
+                irCommand: 'IR Command',
+                commandName: 'Command name',
+                send: 'Send',
+                learn: 'Learn',
+                delete: 'Delete',
+                rgbOverride: 'RGB Override',
+                apply: 'Apply',
+                clear: 'Clear',
+                manualPacket: 'Manual Packet',
+                manualPlaceholder: 'status / ir list / ir send AC_POWER',
+                transmit: 'Transmit',
+                liveTerminal: 'Live Terminal',
+                copy: 'Copy',
+                usbEstablished: 'USB serial link established',
+                usbClosed: 'USB serial link closed',
+                serialUnsupported: 'Web Serial unsupported. Use Chrome or Edge on localhost.',
+                connectFailed: 'Connect failed: ',
+                portBusyHint: 'If it still fails, COM4 is held by VS Code monitor, another browser window, or another serial tool.',
+                portReleased: 'Released serial port held by this page',
+                readError: 'Read error: ',
+                irNameRequired: 'IR command name required',
+                online: 'ONLINE',
+                offline: 'OFFLINE',
+                busy: 'BUSY',
+                ready: 'READY'
+            }
+        };
+
+        function t(key) {
+            return i18n[lang][key] || key;
+        }
+
+        function setLanguage(nextLang) {
+            lang = nextLang;
+            document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+            zhBtn.classList.toggle('active', lang === 'zh');
+            enBtn.classList.toggle('active', lang === 'en');
+            document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
+            connectionStatus.querySelector('span:last-child').textContent =
+                connectionStatus.classList.contains('connected') ? t('connected') : t('disconnected');
+        }
+
+        function log(text, prefix = '') {
+            const time = new Date().toLocaleTimeString();
+            logEl.textContent += `[${time}] ${prefix}${text}\n`;
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function triggerButton(button) {
+            if (!button) return;
+            button.classList.remove('is-triggered');
+            void button.offsetWidth;
+            button.classList.add('is-triggered');
+            setTimeout(() => button.classList.remove('is-triggered'), 420);
+        }
+
+        function setConnected(value) {
+            document.querySelector('main').classList.toggle('connected', value);
+            connectionStatus.classList.toggle('connected', value);
+            connectionStatus.querySelector('span:last-child').textContent = value ? t('connected') : t('disconnected');
+            connectBtn.disabled = value;
+            disconnectBtn.disabled = !value;
+            document.querySelectorAll('[data-command], #sendIrBtn, #learnIrBtn, #deleteIrBtn, #customSendBtn, #applyRgbBtn, #clearRgbBtn')
+                .forEach(btn => btn.disabled = !value);
+            if (window._setPcbConnected) window._setPcbConnected(value);
+        }
+
+        function updateStatus(line) {
+            try {
+                const data = JSON.parse(line);
+                if (!data || !data.wifi) return;
+                wifiState.textContent = data.wifi.connected ? (data.wifi.ssid || t('online')) : t('offline');
+                ipValue.textContent = data.wifi.ip || '--';
+                rssiValue.textContent = data.wifi.rssi == null ? '--' : `${data.wifi.rssi} dBm`;
+                irState.textContent = data.irBusy ? t('busy') : t('ready');
+            } catch (e) { /* 非 JSON 行，skip */ }
+        }
+
+        function handleIncoming(text) {
+            receiveBuffer += text;
+            const lines = receiveBuffer.split(/\r?\n/);
+            receiveBuffer = lines.pop() || '';
+            lines.forEach(line => {
+                if (!line.trim()) return;
+                log(line);
+                updateStatus(line.trim());
+            });
+        }
+
+        async function connect() {
+            if (port) {
+                log(t('usbEstablished'));
+                return;
+            }
+            if (!('serial' in navigator)) {
+                log(t('serialUnsupported'));
+                return;
+            }
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+                writer = port.writable.getWriter();
+                keepReading = true;
+                setConnected(true);
+                log(t('usbEstablished'));
+                readLoop();
+                setTimeout(() => sendCommand('status'), 350);
+            } catch (e) {
+                port = null;
+                writer = null;
+                log(t('connectFailed') + e.message);
+                log(t('portBusyHint'));
+            }
+        }
+
+        async function disconnect() {
+            keepReading = false;
+            try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e) {}
+            reader = null;
+            try { if (writer) { writer.releaseLock(); } } catch (e) {}
+            writer = null;
+            try { if (port) await port.close(); } catch (e) {}
+            port = null;
+            setConnected(false);
+            log(t('usbClosed'));
+        }
+
+        async function releasePort() {
+            if (!port && !writer && !reader) {
+                log(t('portReleased'));
+                return;
+            }
+            await disconnect();
+            log(t('portReleased'));
+        }
+
+        async function readLoop() {
+            const decoder = new TextDecoder();
+            try {
+                reader = port.readable.getReader();
+            } catch (e) {
+                log(t('readError') + e.message);
+                setConnected(false);
+                return;
+            }
+
+            try {
+                while (keepReading) {
+                    const { value, done } = await reader.read();
+                    if (done) {
+                        log(t('usbClosed'));
+                        break;
+                    }
+                    if (value) handleIncoming(decoder.decode(value, { stream: true }));
+                }
+            } catch (e) {
+                if (keepReading) {
+                    log(t('readError') + e.message);
+                }
+            } finally {
+                try { reader.releaseLock(); } catch (e) {}
+                reader = null;
+                if (keepReading) setConnected(false);
+            }
+        }
+
+        async function sendCommand(command) {
+            const clean = command.trim();
+            if (!clean) return;
+            if (!writer || !port) {
+                log('⚠ ' + t('disconnected'));
+                return;
+            }
+            try {
+                await writer.write(new TextEncoder().encode(clean + '\n'));
+                log(clean, 'TX ');
+            } catch (e) {
+                log(t('readError') + e.message);
+                await disconnect();
+            }
+        }
+
+        function irCommand(action) {
+            const name = irName.value.trim();
+            if (!name) {
+                log(t('irNameRequired'));
+                irName.focus();
+                return;
+            }
+            sendCommand(`ir ${action} ${name}`);
+        }
+
+        function colorToRgb(hex) {
+            const value = hex.replace('#', '');
+            return [
+                parseInt(value.slice(0, 2), 16),
+                parseInt(value.slice(2, 4), 16),
+                parseInt(value.slice(4, 6), 16)
+            ];
+        }
+
+        function updateColorPreview() {
+            colorPreview.style.background = rgbColor.value;
+            colorPreview.style.boxShadow = `0 0 36px ${rgbColor.value}66`;
+        }
+
+        function applyRgbColor() {
+            const [r, g, b] = colorToRgb(rgbColor.value);
+            sendCommand(`rgb set ${r} ${g} ${b}`);
+        }
+
+        document.querySelectorAll('button.icon-btn').forEach(button => {
+            button.addEventListener('click', () => triggerButton(button));
+        });
+        connectBtn.addEventListener('click', () => connect());
+        disconnectBtn.addEventListener('click', () => disconnect());
+        releaseBtn.addEventListener('click', () => releasePort().catch(e => log(e.message)));
+        zhBtn.addEventListener('click', () => setLanguage('zh'));
+        enBtn.addEventListener('click', () => setLanguage('en'));
+        document.getElementById('clearLogBtn').addEventListener('click', () => logEl.textContent = '');
+        document.getElementById('copyLogBtn').addEventListener('click', () => navigator.clipboard.writeText(logEl.textContent));
+        document.querySelectorAll('[data-command]').forEach(btn => btn.addEventListener('click', () => sendCommand(btn.dataset.command)));
+        document.getElementById('sendIrBtn').addEventListener('click', () => irCommand('send'));
+        document.getElementById('learnIrBtn').addEventListener('click', () => irCommand('learn'));
+        document.getElementById('deleteIrBtn').addEventListener('click', () => irCommand('delete'));
+        document.getElementById('applyRgbBtn').addEventListener('click', applyRgbColor);
+        document.getElementById('clearRgbBtn').addEventListener('click', () => sendCommand('rgb clear'));
+        rgbColor.addEventListener('input', updateColorPreview);
+        rgbColor.addEventListener('change', applyRgbColor);
+        document.querySelectorAll('.swatch').forEach(swatch => {
+            swatch.addEventListener('click', () => {
+                document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+                swatch.classList.add('active');
+                rgbColor.value = swatch.dataset.color;
+                updateColorPreview();
+                applyRgbColor();
+            });
+        });
+        document.getElementById('customSendBtn').addEventListener('click', () => sendCommand(customCommand.value));
+        customCommand.addEventListener('keydown', e => {
+            if (e.key === 'Enter') sendCommand(customCommand.value);
+        });
+
+        setLanguage('zh');
+        setConnected(false);
+        updateColorPreview();
+        window.addEventListener('pagehide', async () => {
+            keepReading = false;
+            try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e) {}
+            try { if (writer) { writer.releaseLock(); } } catch (e) {}
+            try { if (port) await port.close(); } catch (e) {}
+        });
+    </script>
+</body>
+</html>

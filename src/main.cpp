@@ -4,6 +4,7 @@
 #include "rgb/RgbLedManager.h"
 #include "infrared/IRManager.h"
 #include "blynk/BlynkManager.h"
+#include "serial/SerialCommandManager.h"
 
 // ============================================================
 // ESP32_HOME_CENTER - 智能家居控制中心
@@ -16,6 +17,7 @@ IRManager      irManager;
 WebManager     webManager(wifiManager, irManager);
 RgbLedManager  rgbLedManager(wifiManager);
 BlynkManager   blynkManager(wifiManager);
+SerialCommandManager serialCommandManager(wifiManager, irManager);
 
 void setup()
 {
@@ -30,6 +32,7 @@ void setup()
     irManager.begin();
     rgbLedManager.begin();
     blynkManager.begin();
+    serialCommandManager.begin();
 }
 
 void loop()
@@ -39,4 +42,5 @@ void loop()
     irManager.loop();
     rgbLedManager.loop();
     blynkManager.loop();
+    serialCommandManager.loop();
 }
