@@ -33,8 +33,10 @@ private:
     void onDisconnected();
 
     String _ip;
+    unsigned long _connectStart = 0;
     unsigned long _lastReconnectAttempt = 0;
     unsigned long _lastStatusPrint = 0;
+    bool _connecting = false;
     bool _wasConnected = false;
 };
 

@@ -1,5 +1,6 @@
 #include "IRManager.h"
 #include <LittleFS.h>
+#include <stdio.h>
 #include <string.h>
 
 static String escapeJson(const String &value)
@@ -13,6 +14,31 @@ static String escapeJson(const String &value)
         escaped += c;
     }
     return escaped;
+}
+
+static String unescapeJson(const String &value)
+{
+    String unescaped;
+    unescaped.reserve(value.length());
+    for (uint16_t i = 0; i < value.length(); i++)
+    {
+        char c = value[i];
+        if (c == '\\' && i + 1 < value.length()) c = value[++i];
+        unescaped += c;
+    }
+    return unescaped;
+}
+
+static int findStringEnd(const String &content, int pos, int objectEnd)
+{
+    while (pos < objectEnd)
+    {
+        char c = content[pos];
+        if (c == '\\') pos++;
+        else if (c == '"') return pos;
+        pos++;
+    }
+    return -1;
 }
 
 static int findNumberEnd(const String &content, int pos)
@@ -32,6 +58,30 @@ static uint32_t readUInt(const String &content, const char *key, int objectStart
     if (pos < 0 || pos > objectEnd) return 0;
     pos += strlen(key);
     return content.substring(pos, findNumberEnd(content, pos)).toInt();
+}
+
+static uint64_t readUInt64(const String &content, const char *key, int objectStart, int objectEnd)
+{
+    int pos = content.indexOf(key, objectStart);
+    if (pos < 0 || pos > objectEnd) return 0;
+    pos += strlen(key);
+
+    uint64_t value = 0;
+    int end = findNumberEnd(content, pos);
+    while (pos < end)
+    {
+        char c = content[pos++];
+        if (!isDigit(c)) continue;
+        value = value * 10 + (uint64_t)(c - '0');
+    }
+    return value;
+}
+
+static String uint64ToString(uint64_t value)
+{
+    char buffer[21];
+    snprintf(buffer, sizeof(buffer), "%llu", (unsigned long long)value);
+    return String(buffer);
 }
 
 static uint16_t readRawData(const String &content, IRCommand &cmd, int objectStart, int objectEnd)
@@ -66,7 +116,7 @@ String IRManager::getCommandsJson() const
         json += ",\"protocol\":" + String(c.protocol);
         json += ",\"address\":" + String(c.address);
         json += ",\"command\":" + String(c.command);
-        json += ",\"value\":" + String((uint32_t)c.value);
+        json += ",\"value\":" + uint64ToString(c.value);
         json += ",\"bits\":" + String(c.bits);
         json += ",\"rawLen\":" + String(c.rawLen);
         json += ",\"rawData\":[";
@@ -137,15 +187,15 @@ bool IRManager::loadFromFile()
         int nameStart = content.indexOf("\"name\":\"", objectStart);
         if (nameStart < 0 || nameStart > objectEnd) break;
         nameStart += 8;
-        int nameEnd = content.indexOf('"', nameStart);
+        int nameEnd = findStringEnd(content, nameStart, objectEnd);
         if (nameEnd < 0 || nameEnd > objectEnd) break;
 
         IRCommand &cmd = _commands[_commandCount];
-        cmd.name = content.substring(nameStart, nameEnd);
+        cmd.name = unescapeJson(content.substring(nameStart, nameEnd));
         cmd.protocol = readUInt(content, "\"protocol\":", objectStart, objectEnd);
         cmd.address = readUInt(content, "\"address\":", objectStart, objectEnd);
         cmd.command = readUInt(content, "\"command\":", objectStart, objectEnd);
-        cmd.value = readUInt(content, "\"value\":", objectStart, objectEnd);
+        cmd.value = readUInt64(content, "\"value\":", objectStart, objectEnd);
         cmd.bits = readUInt(content, "\"bits\":", objectStart, objectEnd);
         cmd.rawLen = readRawData(content, cmd, objectStart, objectEnd);
         _commandCount++;

@@ -7,6 +7,8 @@
 #include "infrared/IRManager.h"
 #include "rgb/RgbLedManager.h"
 
+static unsigned long blynkLedClearAt = 0;
+
 // ============================================================
 // Blynk 连接成功事件
 // ============================================================
@@ -30,8 +32,7 @@ BLYNK_WRITE(V0)
         Serial.println(" → 发送 AC_POWER");
         RgbLedManager::setOverride(255, 0, 0);
         IRManager::sendByName("AC_POWER");
-        delay(200);
-        RgbLedManager::clearOverride();
+        blynkLedClearAt = millis() + 200;
     }
     else
     {
@@ -71,6 +72,12 @@ bool BlynkManager::begin()
 // ============================================================
 void BlynkManager::loop()
 {
+    if (blynkLedClearAt > 0 && millis() >= blynkLedClearAt)
+    {
+        blynkLedClearAt = 0;
+        RgbLedManager::clearOverride();
+    }
+
     if (!_configured || !_wifi.isConnected())
         return;
 

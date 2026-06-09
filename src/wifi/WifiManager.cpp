@@ -30,6 +30,21 @@ bool WifiManager::begin()
 void WifiManager::loop()
 {
     bool connected = isConnected();
+    unsigned long now = millis();
+
+    if (_connecting)
+    {
+        if (connected)
+        {
+            _connecting = false;
+        }
+        else if (now - _connectStart >= WIFI_CONNECT_TIMEOUT_MS)
+        {
+            _connecting = false;
+            WiFi.disconnect(false);
+            Serial.println("[WiFi] 连接超时");
+        }
+    }
 
     // 检测到连接断开
     if (_wasConnected && !connected)
@@ -46,7 +61,6 @@ void WifiManager::loop()
     _wasConnected = connected;
 
     // 每 30 秒打印一次当前连接状态，方便随时确认
-    unsigned long now = millis();
     if (now - _lastStatusPrint >= 30000)
     {
         _lastStatusPrint = now;
@@ -62,9 +76,8 @@ void WifiManager::loop()
     }
 
     // 断线重连
-    if (!connected)
+    if (!connected && !_connecting)
     {
-        now = millis();
         if (now - _lastReconnectAttempt >= WIFI_RECONNECT_INTERVAL_MS)
         {
             _lastReconnectAttempt = now;
@@ -79,21 +92,13 @@ void WifiManager::loop()
 // ============================================================
 void WifiManager::connect()
 {
+    if (_connecting || isConnected())
+        return;
+
+    _connectStart = millis();
+    _lastReconnectAttempt = _connectStart;
+    _connecting = true;
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-    unsigned long start = millis();
-    while (WiFi.status() != WL_CONNECTED)
-    {
-        if (millis() - start >= WIFI_CONNECT_TIMEOUT_MS)
-        {
-            Serial.println("[WiFi] 连接超时");
-            return;
-        }
-        delay(500);
-        Serial.print(".");
-    }
-
-    onConnected();
 }
 
 // ============================================================
