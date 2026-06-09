@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>空调遥控</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+        .remote {
+            width: 100%;
+            max-width: 360px;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            border-radius: 28px;
+            padding: 28px 24px 32px;
+            border: 1px solid #334155;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        .display {
+            background: #0a0f1a;
+            border-radius: 14px;
+            padding: 20px;
+            margin-bottom: 24px;
+            text-align: center;
+            border: 1px solid #1e293b;
+        }
+        .display .temp {
+            font-size: 56px;
+            font-weight: 200;
+            letter-spacing: -2px;
+            color: #f8fafc;
+        }
+        .display .unit { font-size: 22px; color: #64748b; vertical-align: super; }
+        .display .label {
+            font-size: 12px;
+            color: #475569;
+            margin-top: 4px;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+        }
+        .power-row {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 24px;
+        }
+        .btn-power {
+            width: 72px; height: 72px;
+            border-radius: 50%;
+            border: 2px solid #dc2626;
+            background: transparent;
+            color: #dc2626;
+            font-size: 28px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-power:active { background: #dc2626; color: #fff; transform: scale(0.95); }
+        .btn-power.learned { border-color: #22c55e; color: #22c55e; }
+        .btn-power.learned:active { background: #22c55e; color: #fff; }
+
+        .btn-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 40px;
+            margin-bottom: 24px;
+        }
+        .btn-temp {
+            width: 52px; height: 52px;
+            border-radius: 50%;
+            border: 1px solid #334155;
+            background: #1e293b;
+            color: #e2e8f0;
+            font-size: 22px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-temp:active { background: #2563eb; border-color: #2563eb; transform: scale(0.95); }
+
+        .mode-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .btn-mode {
+            padding: 14px 8px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+            background: #1e293b;
+            color: #94a3b8;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.15s;
+            text-align: center;
+        }
+        .btn-mode .icon { font-size: 20px; display: block; margin-bottom: 4px; }
+        .btn-mode:active { background: #2563eb; border-color: #2563eb; color: #fff; }
+        .btn-mode.learned { color: #22c55e; }
+
+        .hint {
+            text-align: center;
+            font-size: 11px;
+            color: #475569;
+            margin-top: 16px;
+        }
+        .hint a { color: #64748b; }
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #e2e8f0;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            z-index: 999;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .toast.show { opacity: 1; }
+        .toast.ok { border-color: #22c55e; }
+        .toast.err { border-color: #ef4444; }
+    </style>
+</head>
+<body>
+    <div class="remote">
+        <!-- 显示屏 -->
+        <div class="display">
+            <div class="label">● 运行中</div>
+            <div>
+                <span class="temp" id="temp-val">26</span>
+                <span class="unit">°C</span>
+            </div>
+            <div class="label">制冷模式</div>
+        </div>
+
+        <!-- 电源键 -->
+        <div class="power-row">
+            <button class="btn-power" id="btn-power" title="开关">⏻</button>
+        </div>
+
+        <!-- 温度调节 -->
+        <div class="btn-row">
+            <button class="btn-temp" id="btn-down">−</button>
+            <span style="font-size:13px; color:#64748b;">温度</span>
+            <button class="btn-temp" id="btn-up">+</button>
+        </div>
+
+        <!-- 模式 -->
+        <div class="mode-grid">
+            <button class="btn-mode" data-name="AC_MODE_COOL">
+                <span class="icon">❄️</span>制冷
+            </button>
+            <button class="btn-mode" data-name="AC_MODE_HEAT">
+                <span class="icon">🔥</span>制热
+            </button>
+            <button class="btn-mode" data-name="AC_MODE_DRY">
+                <span class="icon">💧</span>除湿
+            </button>
+            <button class="btn-mode" data-name="AC_MODE_FAN">
+                <span class="icon">🌀</span>送风
+            </button>
+        </div>
+
+        <div class="hint">
+            长按任意按钮进入学习模式 | <a href="/">← 返回主面板</a>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+    const IR_CMD_URL  = '/api/ir/commands';
+    const IR_SEND_URL = '/api/ir/send';
+    const IR_LEARN_URL = '/api/ir/learn';
+
+    const BTN_NAMES = [
+        'AC_POWER', 'AC_TEMP_UP', 'AC_TEMP_DOWN',
+        'AC_MODE_COOL', 'AC_MODE_HEAT', 'AC_MODE_DRY', 'AC_MODE_FAN'
+    ];
+
+    const elPower  = document.getElementById('btn-power');
+    const elUp     = document.getElementById('btn-up');
+    const elDown   = document.getElementById('btn-down');
+    const elTemp   = document.getElementById('temp-val');
+    const elToast  = document.getElementById('toast');
+
+    let temp = 26;
+    let storedCmds = {};
+    let learnTimer = null;
+    let _longPress = false;
+    let _pressTimer = null;
+
+    // 加载已学习的命令
+    function loadCmdMap() {
+        fetch(IR_CMD_URL)
+            .then(r => r.json())
+            .then(cmds => {
+                storedCmds = {};
+                cmds.forEach(c => storedCmds[c.name] = true);
+                updateButtons();
+            });
+    }
+
+    function updateButtons() {
+        // 电源键
+        elPower.classList.toggle('learned', !!storedCmds['AC_POWER']);
+
+        // 模式键
+        document.querySelectorAll('.btn-mode').forEach(btn => {
+            btn.classList.toggle('learned', !!storedCmds[btn.dataset.name]);
+        });
+    }
+
+    // Toast
+    let toastTimer = null;
+    function showToast(msg, type) {
+        clearTimeout(toastTimer);
+        elToast.textContent = msg;
+        elToast.className = 'toast show ' + (type || '');
+        toastTimer = setTimeout(() => elToast.className = 'toast', 2000);
+    }
+
+    // 发送
+    function sendCmd(name) {
+        fetch(IR_SEND_URL + '?name=' + encodeURIComponent(name), { method: 'POST' })
+            .then(r => r.json())
+            .then(d => {
+                if (d.ok) showToast('📤 已发送: ' + name, 'ok');
+                else if (d.error === 'not found') showToast('⚠️ 请先学习: ' + name, 'err');
+                else if (d.error === 'busy') showToast('⏳ 设备忙', 'err');
+                else showToast('❌ 发送失败', 'err');
+            })
+            .catch(() => showToast('❌ 连接失败', 'err'));
+    }
+
+    // 短按 = 发送, 长按 = 学习
+    function bindButton(el, cmdName) {
+        el.addEventListener('pointerdown', () => {
+            _pressTimer = setTimeout(() => {
+                _longPress = true;
+                // 长按 → 学习
+                showToast('📥 学习模式: ' + cmdName + ' | 请按遥控器', '');
+                fetch(IR_LEARN_URL + '?name=' + encodeURIComponent(cmdName), { method: 'POST' })
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d.ok) {
+                            // 轮询等待
+                            let start = Date.now();
+                            let poll = setInterval(() => {
+                                fetch(IR_CMD_URL).then(r => r.json()).then(cmds => {
+                                    if (cmds.some(c => c.name === cmdName)) {
+                                        clearInterval(poll);
+                                        storedCmds[cmdName] = true;
+                                        updateButtons();
+                                        showToast('✅ 学习成功: ' + cmdName, 'ok');
+                                    } else if (Date.now() - start > 32000) {
+                                        clearInterval(poll);
+                                        showToast('⏰ 学习超时', 'err');
+                                    }
+                                });
+                            }, 600);
+                        } else {
+                            showToast('❌ ' + (d.error || '学习失败'), 'err');
+                        }
+                    });
+            }, 600);
+        });
+        el.addEventListener('pointerup', () => {
+            clearTimeout(_pressTimer);
+            if (!_longPress) {
+                sendCmd(cmdName);
+            }
+            _longPress = false;
+        });
+        el.addEventListener('pointerleave', () => {
+            clearTimeout(_pressTimer);
+            _longPress = false;
+        });
+    }
+
+    // 绑定所有按钮
+    bindButton(elPower, 'AC_POWER');
+    bindButton(elUp,    'AC_TEMP_UP');
+    bindButton(elDown,  'AC_TEMP_DOWN');
+    document.querySelectorAll('.btn-mode').forEach(b => bindButton(b, b.dataset.name));
+
+    // 温度显示
+    elUp.addEventListener('pointerup', () => {
+        if (!_longPress) { temp = Math.min(30, temp + 1); elTemp.textContent = temp; }
+    });
+    elDown.addEventListener('pointerup', () => {
+        if (!_longPress) { temp = Math.max(16, temp - 1); elTemp.textContent = temp; }
+    });
+
+    // 初始化
+    loadCmdMap();
+    </script>
+</body>
+</html>

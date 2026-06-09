@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <title>ESP32 HomeCenter</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏠 智能家居控制中心</h1>
+            <p id="device-name">ESP32-HomeCenter</p>
+        </header>
+
+        <div class="grid">
+
+            <!-- 空调遥控入口 -->
+            <a href="/remote.html" class="card ac-entry" style="text-decoration:none">
+                <div class="card-header">
+                    <span class="card-icon">🖥️</span>
+                    <span>空调遥控器</span>
+                    <span style="margin-left:auto;color:#64748b;font-size:13px">▶</span>
+                </div>
+                <div class="card-body">
+                    <p style="color:#94a3b8;font-size:13px">点击进入遥控面板 · 短按发送 · 长按学习</p>
+                </div>
+            </a>
+
+            <!-- WiFi 状态卡 -->
+            <div class="card" id="card-wifi">
+                <div class="card-header">
+                    <span class="card-icon">📶</span>
+                    <span>WiFi 状态</span>
+                    <span class="status-dot" id="wifi-dot"></span>
+                </div>
+                <div class="card-body">
+                    <div class="kv"><span class="label">SSID</span><span id="wifi-ssid">--</span></div>
+                    <div class="kv"><span class="label">IP 地址</span><span id="wifi-ip">--</span></div>
+                    <div class="kv"><span class="label">信号强度</span><span id="wifi-rssi">--</span></div>
+                </div>
+            </div>
+
+            <!-- 传感器卡 -->
+            <div class="card" id="card-sensor">
+                <div class="card-header">
+                    <span class="card-icon">🌡️</span>
+                    <span>环境传感器</span>
+                </div>
+                <div class="card-body">
+                    <p class="placeholder">传感器模块待接入</p>
+                </div>
+            </div>
+
+            <!-- 红外遥控卡 -->
+            <div class="card" id="card-ir">
+                <div class="card-header">
+                    <span class="card-icon">📡</span>
+                    <span>红外遥控</span>
+                    <span class="ir-busy" id="ir-busy-dot" style="display:none">⏳</span>
+                </div>
+                <div class="card-body">
+                    <div class="ir-toolbar">
+                        <input type="text" id="ir-name-input" placeholder="命令名称（如：电视开关）" maxlength="20">
+                        <button id="ir-learn-btn" class="btn btn-learn">📥 学习</button>
+                    </div>
+                    <div id="ir-learn-status" class="ir-status" style="display:none"></div>
+                    <div id="ir-command-list" class="ir-list">
+                        <p class="placeholder">暂无红外命令，输入名称后按遥控器按键点学习</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <footer>
+            <span id="update-time">--</span>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
